@@ -47,10 +47,10 @@ function productList(store, settings, catArg) {
   if (!items.length) return 'Belum ada produk aktif pada kategori ini.';
   return [
     `*Produk ${cat.label}*`,
-    ...items.slice(0, 30).map((p) => `• *${p.sku}* — ${p.name}: ${rupiah(sellPrice(p, settings))}\\n  Pesan: beli ${p.sku} <nomor/ID tujuan>`),
+    ...items.slice(0, 30).map((p) => `• *${p.sku}* — ${p.name}: ${rupiah(sellPrice(p, settings))}\n  Pesan: beli ${p.sku} <nomor/ID tujuan>`),
     '',
     'Katalog masih DEMO; belum ada pembayaran atau pengisian otomatis.',
-  ].join('\\n');
+  ].join('\n');
 }
 
 function priceList(store, settings, catArg) {
