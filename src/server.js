@@ -65,8 +65,12 @@ export function createServer({ config, store, wa, logger }) {
     const o = d.orders.find((x) => x.id === req.params.id);
     if (!o) return res.status(404).json({ error: 'not found' });
     if (o.status !== 'DEMO_PENDING') return res.status(409).json({ error: 'only DEMO_PENDING orders can be cancelled' });
-    o.status = 'CANCELLED'; store.log('admin', `Order ${o.id} cancelled`); store.save();
-    res.json({ ok: true });
+    const reason = String(req.body?.reason || 'Dibatalkan oleh admin').trim().slice(0, 180);
+    o.status = 'CANCELLED'; o.cancelReason = reason; o.updatedAt = new Date().toISOString();
+    store.log('admin', `Order ${o.id} cancelled`, { reason }); store.save(); store.flush();
+    const notice = [`Halo, pesanan *${o.id}* untuk *${o.productName}* telah dibatalkan.`, `Alasan: ${reason}`, 'Jika Anda merasa ini kekeliruan, silakan balas chat ini untuk bantuan WAYLANSTORE.', '', 'Status pembayaran tetap BELUM DIBAYAR jika belum ada pembayaran yang diterima.'].join('\\n');
+    const notification = await wa.notifyOrderCustomer(o, notice).catch((e) => { logger.error({ err: e.message, orderId: o.id }, 'customer notification failed'); return { sent: false }; });
+    res.json({ ok: true, notificationSent: notification.sent });
   });
   api.get('/customers', (req, res) => res.json({ customers: Object.values(d.customers).map((c) => ({ ...c, jid: undefined, id: c.jid, phone: phoneOf(c.jid) })) }));
   api.post('/customers/:id/block', (req, res) => {
