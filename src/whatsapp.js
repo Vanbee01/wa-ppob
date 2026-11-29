@@ -194,10 +194,10 @@ function listPayload(title, description, rows) {
 }
 
 function buildInteractiveReply(command, store) {
-  const parts = String(command || '').trim().toLowerCase().split(/\\s+/);
+  const parts = String(command || '').trim().toLowerCase().split(/\s+/);
   const cmd = parts[0];
   if (['menu', 'halo', 'hai', 'hi', 'start', 'help', 'bantuan'].includes(cmd)) {
-    return listPayload('Selamat datang di WAYLANSTORE 👋\\nPilih layanan yang kamu butuhkan.', 'Menu cepat WAYLANSTORE', [
+    return listPayload('Selamat datang di WAYLANSTORE 👋\nPilih layanan yang kamu butuhkan.', 'Menu cepat WAYLANSTORE', [
       { title: '🛍️ Beli produk', rowId: 'menu_buy', description: 'Pilih kategori dan produk' },
       { title: '💰 Lihat daftar harga', rowId: 'menu_prices', description: 'Cek harga produk' },
       { title: '📦 Cek status pesanan', rowId: 'menu_status', description: 'Lihat perkembangan pesanan' },
