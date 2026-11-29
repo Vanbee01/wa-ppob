@@ -8,10 +8,17 @@
     <input name="password" type="password" placeholder="Password" autocomplete="current-password" required>
     <button>Sign in</button><p id="loginErr" class="err"></p></form>
 </div>
-<div id="app" hidden>
-  <header><b>WAYLANSTORE</b><span class="badge warn">DEMO MODE — no real payment or fulfillment</span><button id="logout" class="ghost">Logout</button></header>
-  <nav id="nav"></nav>
-  <main id="view"></main>
+<div id="app" class="app-shell" hidden>
+  <aside class="sidebar">
+    <div class="brand-mark"><span class="brand-icon">W</span><div><b>WAYLANSTORE</b><small>ADMIN CONSOLE</small></div></div>
+    <div class="side-label">WORKSPACE</div><nav id="nav"></nav>
+    <div class="sidebar-bottom"><div class="profile-mini"><span class="avatar">W</span><div><b>Store Admin</b><small>Administrator</small></div></div><button id="logout" class="ghost logout-btn">Sign out ↗</button></div>
+  </aside>
+  <section class="main-area">
+    <header class="topbar"><div><span class="eyebrow">OVERVIEW / MANAGEMENT</span><h1 id="pageTitle">Dashboard</h1></div><div class="top-actions"><span class="live-dot">SYSTEM ONLINE</span><span class="badge warn">DEMO MODE</span><button id="logoutTop" class="ghost">Logout</button></div></header>
+    <div class="demo-notice">DEMO ENVIRONMENT <span>Payments and product fulfillment are not connected. No real funds are processed.</span></div>
+    <main id="view"></main>
+  </section>
 </div>
 <script src="/app.js" type="module"></script>
 </body></html>
