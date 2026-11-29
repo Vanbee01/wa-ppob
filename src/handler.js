@@ -16,6 +16,7 @@ export function handleMessage({ jid, name, text, store }) {
 
   if (['menu', 'halo', 'hai', 'hi', 'start', 'help', 'bantuan'].includes(cmd)) return menu(store, settings);
   if (['harga', 'list', 'produk'].includes(cmd)) return priceList(store, settings, rest[0]);
+  if (cmd === 'beli-cat') return productList(store, settings, rest[0]);
   if (cmd === 'beli' || cmd === 'order') return order(store, settings, cust, t.split(' ').slice(1));
   if (cmd === 'status' || cmd === 'cek') return status(store, jid, rest[0]);
   return 'Maaf, perintah tidak dikenali.\n\n' + menu(store, settings);
@@ -37,6 +38,19 @@ function menu(store, settings) {
     '',
     DEMO_NOTE,
   ].join('\n');
+}
+
+function productList(store, settings, catArg) {
+  const cat = CATEGORIES.find((c) => c.id === String(catArg || '').toLowerCase());
+  if (!cat) return 'Kategori tidak ditemukan. Ketik *harga* untuk melihat kategori.';
+  const items = store.data.products.filter((p) => p.active && p.category === cat.id);
+  if (!items.length) return 'Belum ada produk aktif pada kategori ini.';
+  return [
+    `*Produk ${cat.label}*`,
+    ...items.slice(0, 30).map((p) => `• *${p.sku}* — ${p.name}: ${rupiah(sellPrice(p, settings))}\\n  Pesan: beli ${p.sku} <nomor/ID tujuan>`),
+    '',
+    'Katalog masih DEMO; belum ada pembayaran atau pengisian otomatis.',
+  ].join('\\n');
 }
 
 function priceList(store, settings, catArg) {
