@@ -137,6 +137,8 @@ export class WhatsApp {
         if (!reply || !this.store.data.settings.botReplies || !this.sock) continue;
         const interactive = buildInteractiveReply(command, this.store);
         if (interactive) {
+          // Keep the complete command-handler reply; interactive quick replies are additive.
+          interactive.text = String(reply) + '\n\n' + interactive.text;
           try {
             await sendInteractiveMessage(this.sock, jid, interactive, { quoted: m });
             // Always include a compact text fallback so the menu remains usable on clients
