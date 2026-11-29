@@ -128,6 +128,19 @@ export class WhatsApp {
     }
   }
 
+  // Send an order update only to the WhatsApp JID already stored on that order.
+  async notifyOrderCustomer(order, message) {
+    const saved = this.store.data.orders.find((o) => o.id === order?.id && o.jid === order?.jid);
+    if (!saved || !saved.jid || !this.sock || this.state !== 'open' || !this.store.data.settings.botReplies) {
+      this.store.log('notification', `Order ${order?.id || 'unknown'} customer notification skipped (WhatsApp unavailable or replies disabled)`);
+      return { sent: false };
+    }
+    await this.sock.sendMessage(saved.jid, { text: String(message).slice(0, 1500) });
+    this.lastOutboundAt = new Date().toISOString();
+    this.store.log('notification', `Order ${saved.id} update sent to customer`, { jid: maskJid(saved.jid) });
+    return { sent: true };
+  }
+
   async stop() {
     this.stopped = true;
     clearTimeout(this.timer);
