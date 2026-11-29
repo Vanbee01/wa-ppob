@@ -69,7 +69,7 @@ function order(store, settings, cust, args) {
   if (!sku || !target) return 'Format: *beli <KODE> <nomor tujuan>*\nContoh: beli PLS10 08123456789';
   const product = store.data.products.find((p) => p.sku.toUpperCase() === sku && p.active);
   if (!product) return `Kode ${sku} tidak ditemukan. Ketik *harga* untuk daftar.`;
-  if (!validTarget(product, target)) return `Nomor/ID tujuan tidak valid untuk ${product.name} (${product.targetHint}).`;
+  if (!validTarget(product, target)) return `⚠️ ID/nomor tujuan untuk *${product.name}* tidak sesuai format (${product.targetHint}). Pesanan belum dibuat dan tidak ada pembayaran yang diproses. Periksa kembali ID/nomor tujuan, lalu kirim ulang dengan format: *beli ${sku} <ID/nomor yang benar>*.`;
   const open = store.data.orders.filter((o) => o.jid === cust.jid && o.status === 'DEMO_PENDING').length;
   if (open >= 5) return 'Anda punya terlalu banyak pesanan menunggu. Hubungi admin.';
   const price = sellPrice(product, settings);
