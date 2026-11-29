@@ -80,7 +80,7 @@ function registerCustomer(cust, name, store) {
   cust.registered = true;
   cust.registeredAt = cust.registeredAt || new Date().toISOString();
   store.save();
-  return `Pendaftaran WAYLANSTORE berhasil, *${cust.name}*!\\nKetik *menu* untuk melihat layanan.`;
+  return `Pendaftaran WAYLANSTORE berhasil, *${cust.name}*!\nKetik *menu* untuk melihat layanan.`;
 }
 
 function profile(cust, store) {
@@ -95,27 +95,27 @@ function profile(cust, store) {
     `Pesanan sukses tercatat: ${success}`,
     '',
     cust.registered ? 'Ketik *riwayat* untuk melihat pesanan.' : 'Ketik *daftar Nama Kamu* untuk mendaftar.',
-  ].join('\\n');
+  ].join('\n');
 }
 
 function history(jid, store) {
   const rows = store.data.orders.filter((o) => o.jid === jid).slice(-10).reverse();
   if (!rows.length) return 'Belum ada riwayat pesanan.';
   return ['*10 RIWAYAT PESANAN TERAKHIR*', ...rows.map((o) =>
-    `• *${o.id}* — ${o.productName}\\n  ${o.target} | ${rupiah(o.price)}\\n  Status: ${o.status} | ${o.createdAt}`
-  )].join('\\n\\n');
+    `• *${o.id}* — ${o.productName}\n  ${o.target} | ${rupiah(o.price)}\n  Status: ${o.status} | ${o.createdAt}`
+  )].join('\n\n');
 }
 
 function categoryList(store) {
   return ['*KATEGORI WAYLANSTORE*', ...CATEGORIES.filter((c) => c.enabled).map((c) => {
     const n = store.data.products.filter((p) => p.active && p.category === c.id).length;
     return `• ${c.label} (${n} produk) — ketik: ${c.id}`;
-  }), '', 'Ketik *harga nama kategori* untuk melihat produk.'].join('\\n');
+  }), '', 'Ketik *harga nama kategori* untuk melihat produk.'].join('\n');
 }
 
 function gameList(store) {
   const names = [...new Set(store.data.products.filter((p) => p.active && ['game','steam','playstation','xbox','nintendo','googleplay','razer'].includes(p.category)).map((p) => p.name))];
-  return ['*TOP UP GAME & VOUCHER GAME*', ...names.slice(0, 60).map((n) => '• ' + n), '', 'Shortcut: *ml, ff, pubg, genshin, roblox, valo, cod, hok, aov*.', 'Ketik shortcut untuk melihat harga.'].join('\\n');
+  return ['*TOP UP GAME & VOUCHER GAME*', ...names.slice(0, 60).map((n) => '• ' + n), '', 'Shortcut: *ml, ff, pubg, genshin, roblox, valo, cod, hok, aov*.', 'Ketik shortcut untuk melihat harga.'].join('\n');
 }
 
 function gameCommand(store, settings, cust, spec, args) {
@@ -131,7 +131,7 @@ function gameCommand(store, settings, cust, spec, args) {
 
 function renderProducts(items, settings, title) {
   if (!items.length) return `Belum ada produk ${title}. Katalog PunyaKios belum terhubung; produk contoh tidak menjamin ketersediaan.`;
-  return [`*${title}*`, ...items.slice(0, 35).map((p) => `• *${p.sku}* — ${p.name}: ${rupiah(sellPrice(p, settings))}`), '', '_Harga contoh/DEMO. Produk dan harga resmi menunggu katalog PunyaKios._'].join('\\n');
+  return [`*${title}*`, ...items.slice(0, 35).map((p) => `• *${p.sku}* — ${p.name}: ${rupiah(sellPrice(p, settings))}`), '', '_Harga contoh/DEMO. Produk dan harga resmi menunggu katalog PunyaKios._'].join('\n');
 }
 
 function menu(store, settings) {
@@ -166,10 +166,12 @@ function productList(store, settings, catArg) {
 }
 
 function priceList(store, settings, catArg) {
-  const cat = catArg ? CATEGORIES.find((c) => c.id === catArg || c.label.toLowerCase().startsWith(catArg)) : null;
-  if (catArg && !cat) return 'Kategori tidak ditemukan. Pilih: ' + CATEGORIES.filter((c) => c.enabled).map((c) => c.id).join(', ');
-  const items = store.data.products.filter((p) => p.active && (!cat || p.category === cat.id));
-  if (!items.length) return 'Belum ada produk aktif.';
+  const q = String(catArg || '').trim().toLowerCase();
+  const aliases = { internet: 'data', kuota: 'data', listrik: 'pln', 'token listrik': 'pln', games: 'game', 'top up game': 'game', 'dompet digital': 'ewallet', wallet: 'ewallet', 'paket data': 'data' };
+  const key = aliases[q] || q;
+  const cat = key ? CATEGORIES.find((c) => c.id === key || c.label.toLowerCase() === key || c.label.toLowerCase().includes(key)) : null;
+  const items = store.data.products.filter((p) => p.active && (!q || (cat ? p.category === cat.id : (p.category + ' ' + p.name + ' ' + p.sku).toLowerCase().includes(q))));
+  if (!items.length) return q ? `Produk "${catArg}" belum tersedia. Katalog resmi PunyaKios belum terhubung.` : 'Belum ada produk aktif.';
   const lines = [];
   for (const c of CATEGORIES) {
     const group = items.filter((p) => p.category === c.id);
