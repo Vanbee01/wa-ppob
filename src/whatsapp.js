@@ -50,7 +50,8 @@ export class WhatsApp {
     try {
       const baileys = await import('@whiskeysockets/baileys');
       const makeWASocket = baileys.default?.default || baileys.default || baileys.makeWASocket;
-      const { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers } = baileys;
+      const { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers, normalizeMessageContent } = baileys;
+      this.normalizeMessageContent = normalizeMessageContent;
       fs.mkdirSync(this.config.authDir, { recursive: true, mode: 0o700 });
       const { state, saveCreds } = await useMultiFileAuthState(this.config.authDir);
       let version;
@@ -112,33 +113,50 @@ export class WhatsApp {
     return arr.length > limit;
   }
 
-  async onMessages({ messages, type }) {
-    if (type !== 'notify') return; // ignore history sync
-    for (const m of messages) {
-      const jid = m.key?.remoteJid;
-      if (!jid || m.key.fromMe) continue;
-      if (!jid.endsWith('@s.whatsapp.net') && !jid.endsWith('@lid')) continue; // no groups, status, newsletters
-      const text = extractIncomingText(m.message);
-      if (!text) continue;
-      const command = resolveMenuSelection(text);
-      this.lastInboundAt = new Date().toISOString();
-      if (this.rateLimited(jid)) continue;
-      const reply = handleMessage({ jid, name: m.pushName, text: command, store: this.store });
-      this.store.log('inbound', 'Message received', { jid: maskJid(jid) });
-      if (!reply || !this.store.data.settings.botReplies || !this.sock) continue;
-      const interactive = buildInteractiveReply(command, this.store);
-      if (interactive) {
-        try {
-          await sendInteractiveMessage(this.sock, jid, interactive, { quoted: m });
-        } catch (error) {
-          this.logger.error({ err: error.message }, 'interactive button send failed; sending text fallback');
-          await this.sock.sendMessage(jid, { text: interactive.text + '\n\n' + interactive.interactiveButtons.map((b, i) => `${i + 1}. ${JSON.parse(b.buttonParamsJson).display_text}`).join('\n') }, { quoted: m });
+  async onMessages({ messages }) {
+    // Process both notify and append events, but ignore our own messages below.
+    for (const m of messages || []) {
+      try {
+        const jid = m.key?.remoteJid;
+        if (!jid || m.key.fromMe) continue;
+        if (!jid.endsWith('@s.whatsapp.net') && !jid.endsWith('@lid')) continue;
+        const normalized = this.normalizeMessageContent ? this.normalizeMessageContent(m.message) : m.message;
+        const text = extractIncomingText(normalized);
+        if (!text) {
+          this.store.log('wa', 'Incoming message ignored: no text/button payload', { messageType: Object.keys(normalized || {}).join(',') });
+          continue;
         }
-      } else {
-        await this.sock.sendMessage(jid, { text: reply }, { quoted: m });
+        const command = resolveMenuSelection(text);
+        this.lastInboundAt = new Date().toISOString();
+        this.store.log('inbound', 'Message received', { jid: maskJid(jid), command: String(command).slice(0, 60) });
+        if (this.rateLimited(jid)) {
+          this.store.log('wa', 'Inbound rate limit reached', { jid: maskJid(jid) });
+          continue;
+        }
+        const reply = handleMessage({ jid, name: m.pushName, text: command, store: this.store });
+        if (!reply || !this.store.data.settings.botReplies || !this.sock) continue;
+        const interactive = buildInteractiveReply(command, this.store);
+        if (interactive) {
+          try {
+            await sendInteractiveMessage(this.sock, jid, interactive, { quoted: m });
+            // Always include a compact text fallback so the menu remains usable on clients
+            // that suppress native-flow buttons. Numeric choices are handled below.
+            const choices = interactive.interactiveButtons.map((b, i) => `${i + 1}. ${JSON.parse(b.buttonParamsJson).display_text}`).join('\n');
+            await this.sock.sendMessage(jid, { text: interactive.text + '\n\nBalas angka pilihan:\n' + choices }, { quoted: m });
+          } catch (error) {
+            this.logger.error({ err: error.message }, 'interactive button send failed; sending text menu fallback');
+            const choices = interactive.interactiveButtons.map((b, i) => `${i + 1}. ${JSON.parse(b.buttonParamsJson).display_text}`).join('\n');
+            await this.sock.sendMessage(jid, { text: interactive.text + '\n\nBalas angka pilihan:\n' + choices }, { quoted: m });
+          }
+        } else {
+          await this.sock.sendMessage(jid, { text: reply }, { quoted: m });
+        }
+        this.lastOutboundAt = new Date().toISOString();
+        this.store.log('outbound', 'Reply sent to inbound message', { jid: maskJid(jid) });
+      } catch (error) {
+        this.logger.error({ err: error.message, stack: error.stack }, 'failed processing inbound WhatsApp message');
+        this.store.log('wa_error', 'Failed processing inbound message', { error: String(error.message).slice(0, 180) });
       }
-      this.lastOutboundAt = new Date().toISOString();
-      this.store.log('outbound', 'Reply sent to inbound message', { jid: maskJid(jid) });
     }
   }
 
@@ -204,7 +222,10 @@ function extractIncomingText(message) {
 }
 
 function resolveMenuSelection(value) {
-  const id = String(value || '');
+  const id = String(value || '').trim();
+  if (id === '1') return 'beli';
+  if (id === '2') return 'harga';
+  if (id === '3') return 'status';
   if (id === 'menu_prices') return 'harga';
   if (id === 'menu_buy') return 'beli';
   if (id === 'menu_status') return 'status';
