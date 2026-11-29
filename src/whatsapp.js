@@ -118,10 +118,7 @@ export class WhatsApp {
       const jid = m.key?.remoteJid;
       if (!jid || m.key.fromMe) continue;
       if (!jid.endsWith('@s.whatsapp.net') && !jid.endsWith('@lid')) continue; // no groups, status, newsletters
-      const text = m.message?.conversation || m.message?.extendedTextMessage?.text
-        || m.message?.listResponseMessage?.singleSelectReply?.selectedRowId
-        || m.message?.buttonsResponseMessage?.selectedButtonId
-        || m.message?.templateButtonReplyMessage?.selectedId;
+      const text = extractIncomingText(m.message);
       if (!text) continue;
       const command = resolveMenuSelection(text);
       this.lastInboundAt = new Date().toISOString();
@@ -180,6 +177,31 @@ export class WhatsApp {
 }
 
 const MENU_CATEGORIES = ['pulsa', 'data', 'pln', 'ewallet', 'game', 'voucher', 'steam', 'playstation', 'googleplay', 'pdam'];
+
+function extractIncomingText(message) {
+  if (!message) return '';
+  const direct = message.conversation
+    || message.extendedTextMessage?.text
+    || message.listResponseMessage?.singleSelectReply?.selectedRowId
+    || message.buttonsResponseMessage?.selectedButtonId
+    || message.templateButtonReplyMessage?.selectedId;
+  if (direct) return String(direct);
+
+  // WhatsApp native-flow quick replies return their selected id inside paramsJson.
+  const params = message.interactiveResponseMessage?.nativeFlowResponse?.paramsJson;
+  if (params) {
+    try {
+      const parsed = JSON.parse(params);
+      const selected = parsed.id || parsed.selectedId || parsed.row_id;
+      if (selected) return String(selected);
+    } catch {
+      // Ignore malformed button payloads and let the normal text fallback handle it.
+    }
+  }
+  return message.interactiveResponseMessage?.body?.text
+    || message.nativeFlowResponseMessage?.paramsJson
+    || '';
+}
 
 function resolveMenuSelection(value) {
   const id = String(value || '');
