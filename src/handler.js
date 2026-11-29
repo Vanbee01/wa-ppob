@@ -30,7 +30,7 @@ export function handleMessage({ jid, name, text, store }) {
 }
 
 function hasWord(text, word) {
-  return new RegExp('(^|[^a-z0-9])' + word.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\function menu(store, settings) {') + '([^a-z0-9]|$)', 'i').test(text);
+  return String(text || '').toLowerCase().split(/[^a-z0-9]+/).includes(String(word).toLowerCase());
 }
 
 function findMentionedCategory(text) {
