@@ -61,7 +61,7 @@ export function createServer({ config, store, wa, logger }) {
     });
   });
   api.get('/transactions', (req, res) => res.json({ orders: d.orders.slice(-200).reverse().map(maskOrder) }));
-  api.post('/transactions/:id/cancel', (req, res) => {
+  api.post('/transactions/:id/cancel', async (req, res) => {
     const o = d.orders.find((x) => x.id === req.params.id);
     if (!o) return res.status(404).json({ error: 'not found' });
     if (o.status !== 'DEMO_PENDING') return res.status(409).json({ error: 'only DEMO_PENDING orders can be cancelled' });
