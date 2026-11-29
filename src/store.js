@@ -14,7 +14,11 @@ export class Store {
       if (fs.existsSync(this.file)) {
         try {
           const loaded = JSON.parse(fs.readFileSync(this.file, 'utf8'));
-          this.data = { ...this.data, ...loaded, settings: { ...defaultSettings(), ...(loaded.settings || {}) } };
+          this.data = {
+            ...this.data, ...loaded,
+            products: [...(loaded.products || []), ...seedProducts().filter((p) => !(loaded.products || []).some((old) => old.sku === p.sku))],
+            settings: { ...defaultSettings(), ...(loaded.settings || {}) },
+          };
         } catch (e) {
           fs.copyFileSync(this.file, this.file + '.corrupt-' + Date.now());
         }
