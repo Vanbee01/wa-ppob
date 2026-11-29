@@ -135,7 +135,7 @@ export class WhatsApp {
           await sendInteractiveMessage(this.sock, jid, interactive, { quoted: m });
         } catch (error) {
           this.logger.error({ err: error.message }, 'interactive button send failed; sending text fallback');
-          await this.sock.sendMessage(jid, { text: interactive.text + '\\n\\n' + interactive.interactiveButtons.map((b, i) => `${i + 1}. ${JSON.parse(b.buttonParamsJson).display_text}`).join('\\n') }, { quoted: m });
+          await this.sock.sendMessage(jid, { text: interactive.text + '\n\n' + interactive.interactiveButtons.map((b, i) => `${i + 1}. ${JSON.parse(b.buttonParamsJson).display_text}`).join('\n') }, { quoted: m });
         }
       } else {
         await this.sock.sendMessage(jid, { text: reply }, { quoted: m });
@@ -206,11 +206,11 @@ function quickReplyPayload(text, footer, actions) {
 }
 
 function buildInteractiveReply(command, store) {
-  const parts = String(command || '').trim().toLowerCase().split(/\\s+/);
+  const parts = String(command || '').trim().toLowerCase().split(/\s+/);
   const cmd = parts[0];
   if (['menu', 'halo', 'hai', 'hi', 'start', 'help', 'bantuan'].includes(cmd)) {
     return quickReplyPayload(
-      'Selamat datang di WAYLANSTORE 👋\\nPilih layanan dengan menekan tombol:',
+      'Selamat datang di WAYLANSTORE 👋\nPilih layanan dengan menekan tombol:',
       'Layanan pelanggan otomatis',
       [
         { label: '🛍️ Beli Produk', id: 'menu_buy' },
