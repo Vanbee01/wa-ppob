@@ -85,8 +85,9 @@ const GAME_SHORTCUTS = {
 
 function registerCustomer(cust, input, store) {
   const parts = String(input || '').trim().split(/\s+/).filter(Boolean);
-  const referral = parts.length > 1 ? parts[parts.length - 1].toUpperCase() : '';
-  const name = parts.length > 1 ? parts.slice(0, -1).join(' ') : parts.join(' ');
+  const last = parts.length > 1 ? parts[parts.length - 1].toUpperCase() : '';
+  const referral = /^WS[A-Z0-9]{6}$/.test(last) ? last : '';
+  const name = referral ? parts.slice(0, -1).join(' ') : parts.join(' ');
   if (!name) return "Format: *daftar Nama Kamu* atau *daftar Nama Kamu KODE_REFERRAL*";
   if (cust.registered) return 'Akun kamu sudah terdaftar. Ketik *profil* untuk melihat akun.';
   cust.name = name.slice(0, 60);
