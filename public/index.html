@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WAYLANSTORE Admin</title><link rel="stylesheet" href="/app.css"></head>
+<body>
+<div id="login" hidden>
+  <form id="loginForm" class="card login"><h1>WAYLANSTORE</h1><p class="muted">Admin login</p>
+    <input name="username" placeholder="Username" autocomplete="username" required>
+    <input name="password" type="password" placeholder="Password" autocomplete="current-password" required>
+    <button>Sign in</button><p id="loginErr" class="err"></p></form>
+</div>
+<div id="app" hidden>
+  <header><b>WAYLANSTORE</b><span class="badge warn">DEMO MODE — no real payment or fulfillment</span><button id="logout" class="ghost">Logout</button></header>
+  <nav id="nav"></nav>
+  <main id="view"></main>
+</div>
+<script src="/app.js" type="module"></script>
+</body></html>
