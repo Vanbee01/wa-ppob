@@ -20,6 +20,6 @@
     "helmet": "^8.3.0",
     "pino": "^10.4.0",
     "qrcode": "^1.5.4",
-    "zqbaileys_helper": "^1.0.6"
+    "baileys_helper": "^1.0.6"
   }
 }
