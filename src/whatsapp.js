@@ -141,12 +141,22 @@ export class WhatsApp {
             await sendInteractiveMessage(this.sock, jid, interactive, { quoted: m });
             // Always include a compact text fallback so the menu remains usable on clients
             // that suppress native-flow buttons. Numeric choices are handled below.
-            const choices = interactive.interactiveButtons.map((b, i) => `${i + 1}. ${JSON.parse(b.buttonParamsJson).display_text}`).join('\n');
-            await this.sock.sendMessage(jid, { text: interactive.text + '\n\nBalas angka pilihan:\n' + choices }, { quoted: m });
+            const choices = interactive.interactiveButtons.map((b) => {
+              const p = JSON.parse(b.buttonParamsJson);
+              const id = p.id;
+              const command = id === 'menu_buy' ? 'beli' : id === 'menu_prices' ? 'harga' : id === 'menu_status' ? 'status' : id.startsWith('price_') ? 'harga ' + id.slice(6) : id.startsWith('buycat_') ? 'beli-cat ' + id.slice(7) : id.startsWith('buy_') ? 'beli ' + id.slice(4) : id;
+              return `• ${p.display_text} — balas: ${command}`;
+            }).join('\n');
+            await this.sock.sendMessage(jid, { text: interactive.text + '\n\n' + choices }, { quoted: m });
           } catch (error) {
             this.logger.error({ err: error.message }, 'interactive button send failed; sending text menu fallback');
-            const choices = interactive.interactiveButtons.map((b, i) => `${i + 1}. ${JSON.parse(b.buttonParamsJson).display_text}`).join('\n');
-            await this.sock.sendMessage(jid, { text: interactive.text + '\n\nBalas angka pilihan:\n' + choices }, { quoted: m });
+            const choices = interactive.interactiveButtons.map((b) => {
+              const p = JSON.parse(b.buttonParamsJson);
+              const id = p.id;
+              const command = id === 'menu_buy' ? 'beli' : id === 'menu_prices' ? 'harga' : id === 'menu_status' ? 'status' : id.startsWith('price_') ? 'harga ' + id.slice(6) : id.startsWith('buycat_') ? 'beli-cat ' + id.slice(7) : id.startsWith('buy_') ? 'beli ' + id.slice(4) : id;
+              return `• ${p.display_text} — balas: ${command}`;
+            }).join('\n');
+            await this.sock.sendMessage(jid, { text: interactive.text + '\n\n' + choices }, { quoted: m });
           }
         } else {
           await this.sock.sendMessage(jid, { text: reply }, { quoted: m });
