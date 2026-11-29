@@ -12,14 +12,49 @@ export function handleMessage({ jid, name, text, store }) {
   if (cust.blocked) return null;
   const t = String(text || '').trim().replace(/\s+/g, ' ').slice(0, 300);
   if (!t) return null;
-  const [cmd, ...rest] = t.toLowerCase().split(' ');
+  const lower = t.toLowerCase();
+  const [cmd, ...rest] = lower.split(' ');
 
-  if (['menu', 'halo', 'hai', 'hi', 'start', 'help', 'bantuan'].includes(cmd)) return menu(store, settings);
-  if (['harga', 'list', 'produk'].includes(cmd)) return priceList(store, settings, rest[0]);
+  // "menu" anywhere in the message always opens the main menu.
+  if (hasWord(lower, 'menu') || ['halo', 'hai', 'hi', 'start', 'help', 'bantuan'].includes(cmd)) return menu(store, settings);
+  if (['harga', 'list', 'produk'].includes(cmd)) return priceList(store, settings, rest.join(' '));
   if (cmd === 'beli-cat') return productList(store, settings, rest[0]);
   if (cmd === 'beli' || cmd === 'order') return order(store, settings, cust, t.split(' ').slice(1));
   if (cmd === 'status' || cmd === 'cek') return status(store, jid, rest[0]);
-  return 'Maaf, perintah tidak dikenali.\n\n' + menu(store, settings);
+
+  // A category word/label anywhere in a natural sentence opens that category's price list.
+  const mentionedCategory = findMentionedCategory(lower);
+  if (mentionedCategory) return priceList(store, settings, mentionedCategory.id);
+
+  return "Maaf kode tidak dikenali, mohon masukan kata 'menu' untuk memulai";
+}
+
+function hasWord(text, word) {
+  return new RegExp('(^|[^a-z0-9])' + word.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\function menu(store, settings) {') + '([^a-z0-9]|$)', 'i').test(text);
+}
+
+function findMentionedCategory(text) {
+  const normalized = String(text || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const categories = [...CATEGORIES].sort((a, b) => b.label.length - a.label.length);
+  for (const category of categories) {
+    const aliases = [category.id, category.label.toLowerCase()];
+    for (const alias of aliases) {
+      const phrase = alias.replace(/[^a-z0-9]+/g, ' ').trim();
+      if (phrase && (' ' + normalized + ' ').includes(' ' + phrase + ' ')) return category;
+    }
+  }
+  const aliases = {
+    'paket data': 'data', 'internet': 'data', 'kuota': 'data',
+    'token listrik': 'pln', 'listrik': 'pln',
+    'dompet digital': 'ewallet', 'e wallet': 'ewallet', 'wallet': 'ewallet',
+    'top up game': 'game', 'games': 'game',
+    'play station': 'playstation', 'google play': 'googleplay',
+  };
+  for (const [alias, id] of Object.entries(aliases)) {
+    const phrase = alias.replace(/[^a-z0-9]+/g, ' ').trim();
+    if ((' ' + normalized + ' ').includes(' ' + phrase + ' ')) return CATEGORIES.find((x) => x.id === id);
+  }
+  return null;
 }
 
 function menu(store, settings) {
