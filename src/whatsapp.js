@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import QRCode from 'qrcode';
 import { handleMessage } from './handler.js';
+import { sendInteractiveMessage } from 'zqbaileys_helper';
 import { CATEGORIES, sellPrice, rupiah } from './catalog.js';
 
 // Inbound-only WhatsApp client (Baileys, UNOFFICIAL). There is deliberately no
@@ -128,7 +129,16 @@ export class WhatsApp {
       this.store.log('inbound', 'Message received', { jid: maskJid(jid) });
       if (!reply || !this.store.data.settings.botReplies || !this.sock) continue;
       const interactive = buildInteractiveReply(command, this.store);
-      await this.sock.sendMessage(jid, interactive || { text: reply }, { quoted: m });
+      if (interactive) {
+        try {
+          await sendInteractiveMessage(this.sock, jid, interactive, { quoted: m });
+        } catch (error) {
+          this.logger.error({ err: error.message }, 'interactive button send failed; sending text fallback');
+          await this.sock.sendMessage(jid, { text: interactive.text + '\\n\\n' + interactive.interactiveButtons.map((b, i) => `${i + 1}. ${JSON.parse(b.buttonParamsJson).display_text}`).join('\\n') }, { quoted: m });
+        }
+      } else {
+        await this.sock.sendMessage(jid, { text: reply }, { quoted: m });
+      }
       this.lastOutboundAt = new Date().toISOString();
       this.store.log('outbound', 'Reply sent to inbound message', { jid: maskJid(jid) });
     }
@@ -187,13 +197,12 @@ function quickReplyPayload(text, footer, actions) {
   return {
     text,
     footer: footer || 'WAYLANSTORE • Pilih tombol di bawah',
-    templateButtons: actions.slice(0, 3).map((a, i) => ({
-      index: i + 1,
-      quickReplyButton: { displayText: a.label.slice(0,  twentyFive), id: a.id },
+    interactiveButtons: actions.slice(0, 3).map((a) => ({
+      name: 'quick_reply',
+      buttonParamsJson: JSON.stringify({ display_text: a.label.slice(0, 25), id: a.id }),
     })),
   };
 }
-const twentyFive = 25;
 
 function buildInteractiveReply(command, store) {
   const parts = String(command || '').trim().toLowerCase().split(/\\s+/);
