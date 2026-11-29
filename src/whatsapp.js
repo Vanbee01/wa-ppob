@@ -182,41 +182,66 @@ function resolveMenuSelection(value) {
   return id;
 }
 
-function listPayload(title, description, rows) {
-  if (!rows.length) return null;
+
+function quickReplyPayload(text, footer, actions) {
   return {
-    title: 'WAYLANSTORE',
-    text: title,
-    footer: description || 'Pilih salah satu pilihan di bawah.',
-    buttonText: 'Buka Menu',
-    sections: [{ title: 'Pilihan tersedia', rows: rows.slice(0, 10) }],
+    text,
+    footer: footer || 'WAYLANSTORE • Pilih tombol di bawah',
+    templateButtons: actions.slice(0, 3).map((a, i) => ({
+      index: i + 1,
+      quickReplyButton: { displayText: a.label.slice(0,  twentyFive), id: a.id },
+    })),
   };
+}
+const twentyFive = 25;
+
+function resolveMenuSelection(value) {
+  const id = String(value || '');
+  if (id === 'menu_prices') return 'harga';
+  if (id === 'menu_buy') return 'beli';
+  if (id === 'menu_status') return 'status';
+  if (id === 'menu_help') return 'bantuan';
+  if (id.startsWith('price_')) return 'harga ' + id.slice(6);
+  if (id.startsWith('buycat_')) return 'beli-cat ' + id.slice(7);
+  if (id.startsWith('buy_')) return 'beli ' + id.slice(4);
+  return id;
 }
 
 function buildInteractiveReply(command, store) {
-  const parts = String(command || '').trim().toLowerCase().split(/\s+/);
+  const parts = String(command || '').trim().toLowerCase().split(/\\s+/);
   const cmd = parts[0];
   if (['menu', 'halo', 'hai', 'hi', 'start', 'help', 'bantuan'].includes(cmd)) {
-    return listPayload('Selamat datang di WAYLANSTORE 👋\nPilih layanan yang kamu butuhkan.', 'Menu cepat WAYLANSTORE', [
-      { title: '🛍️ Beli produk', rowId: 'menu_buy', description: 'Pilih kategori dan produk' },
-      { title: '💰 Lihat daftar harga', rowId: 'menu_prices', description: 'Cek harga produk' },
-      { title: '📦 Cek status pesanan', rowId: 'menu_status', description: 'Lihat perkembangan pesanan' },
-      { title: 'ℹ️ Bantuan', rowId: 'menu_help', description: 'Cara menggunakan bot' },
-    ]);
+    return quickReplyPayload(
+      'Selamat datang di WAYLANSTORE 👋\\nPilih layanan dengan menekan tombol:',
+      'Layanan pelanggan otomatis',
+      [
+        { label: '🛍️ Beli Produk', id: 'menu_buy' },
+        { label: '💰 Cek Harga', id: 'menu_prices' },
+        { label: '📦 Cek Pesanan', id: 'menu_status' },
+      ],
+    );
   }
   if ((cmd === 'harga' && !parts[1]) || (cmd === 'beli' && !parts[1])) {
     const buying = cmd === 'beli';
-    const rows = MENU_CATEGORIES.map((id) => {
-      const cat = CATEGORIES.find((c) => c.id === id);
-      return cat && { title: cat.label, rowId: (buying ? 'buycat_' : 'price_') + id, description: buying ? 'Lihat produk untuk dibeli' : 'Lihat daftar harga' };
+    const preferred = buying ? ['pulsa', 'data', 'game'] : ['pulsa', 'data', 'game'];
+    const rows = preferred.map((id) => {
+      const cat = CATEGORIES.find((x) => x.id === id);
+      return cat && { label: cat.label, id: (buying ? 'buycat_' : 'price_') + id };
     }).filter(Boolean);
-    return listPayload(buying ? 'Pilih kategori produk' : 'Pilih kategori harga', 'Kategori populer', rows);
+    return quickReplyPayload(
+      buying ? 'Pilih kategori produk:' : 'Pilih kategori untuk melihat harga:',
+      'Kategori cepat: Pulsa, Paket Data, Game. Untuk kategori lain, ketik harga lalu nama kategori.',
+      rows,
+    );
   }
   if (cmd === 'beli-cat' && parts[1]) {
-    const products = store.data.products.filter((p) => p.active && p.category === parts[1]).slice(0, 10);
-    return listPayload('Pilih produk yang ingin dibeli', 'Setelah memilih, kirim ID/nomor tujuan', products.map((p) => ({
-      title: p.name.slice(0, 24), rowId: 'buy_' + p.sku, description: p.sku + ' • ' + rupiah(sellPrice(p, store.data.settings)),
-    })));
+    const products = store.data.products.filter((p) => p.active && p.category === parts[1]).slice(0, 3);
+    if (!products.length) return null;
+    return quickReplyPayload(
+      'Pilih produk. Setelah itu kirim nomor atau ID tujuan:',
+      'Harga katalog masih DEMO dan belum dapat dipakai untuk transaksi nyata.',
+      products.map((p) => ({ label: p.sku + ' • ' + p.name, id: 'buy_' + p.sku })),
+    );
   }
   return null;
 }
