@@ -8,7 +8,7 @@ const MAX_ORDERS = 5000;
 export class Store {
   constructor(dataDir) {
     this.file = dataDir ? path.join(dataDir, 'db.json') : null;
-    this.data = { products: seedProducts(), orders: [], customers: {}, activity: [], settings: defaultSettings(), seq: 0 };
+    this.data = { products: seedProducts(), orders: [], customers: {}, walletLedger: [], activity: [], settings: defaultSettings(), seq: 0 };
     if (this.file) {
       fs.mkdirSync(dataDir, { recursive: true });
       if (fs.existsSync(this.file)) {
@@ -16,6 +16,7 @@ export class Store {
           const loaded = JSON.parse(fs.readFileSync(this.file, 'utf8'));
           this.data = {
             ...this.data, ...loaded,
+            walletLedger: loaded.walletLedger || [],
             products: [...(loaded.products || []), ...seedProducts().filter((p) => !(loaded.products || []).some((old) => old.sku === p.sku))],
             settings: { ...defaultSettings(), ...(loaded.settings || {}) },
           };
