@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import QRCode from 'qrcode';
 import { handleMessage } from './handler.js';
+import { CATEGORIES, sellPrice, rupiah } from './catalog.js';
 
 // Inbound-only WhatsApp client (Baileys, UNOFFICIAL). There is deliberately no
 // public method to send to an arbitrary number: replies go only to the JID of a
@@ -115,14 +116,19 @@ export class WhatsApp {
       const jid = m.key?.remoteJid;
       if (!jid || m.key.fromMe) continue;
       if (!jid.endsWith('@s.whatsapp.net') && !jid.endsWith('@lid')) continue; // no groups, status, newsletters
-      const text = m.message?.conversation || m.message?.extendedTextMessage?.text;
+      const text = m.message?.conversation || m.message?.extendedTextMessage?.text
+        || m.message?.listResponseMessage?.singleSelectReply?.selectedRowId
+        || m.message?.buttonsResponseMessage?.selectedButtonId
+        || m.message?.templateButtonReplyMessage?.selectedId;
       if (!text) continue;
+      const command = resolveMenuSelection(text);
       this.lastInboundAt = new Date().toISOString();
       if (this.rateLimited(jid)) continue;
-      const reply = handleMessage({ jid, name: m.pushName, text, store: this.store });
+      const reply = handleMessage({ jid, name: m.pushName, text: command, store: this.store });
       this.store.log('inbound', 'Message received', { jid: maskJid(jid) });
       if (!reply || !this.store.data.settings.botReplies || !this.sock) continue;
-      await this.sock.sendMessage(jid, { text: reply }, { quoted: m });
+      const interactive = buildInteractiveReply(command, this.store);
+      await this.sock.sendMessage(jid, interactive || { text: reply }, { quoted: m });
       this.lastOutboundAt = new Date().toISOString();
       this.store.log('outbound', 'Reply sent to inbound message', { jid: maskJid(jid) });
     }
@@ -160,6 +166,59 @@ export class WhatsApp {
     this.state = 'logged_out';
     this.store.log('wa', 'Admin logged out WhatsApp session; credentials deleted');
   }
+}
+
+const MENU_CATEGORIES = ['pulsa', 'data', 'pln', 'ewallet', 'game', 'voucher', 'steam', 'playstation', 'googleplay', 'pdam'];
+
+function resolveMenuSelection(value) {
+  const id = String(value || '');
+  if (id === 'menu_prices') return 'harga';
+  if (id === 'menu_buy') return 'beli';
+  if (id === 'menu_status') return 'status';
+  if (id === 'menu_help') return 'bantuan';
+  if (id.startsWith('price_')) return 'harga ' + id.slice(6);
+  if (id.startsWith('buycat_')) return 'beli-cat ' + id.slice(7);
+  if (id.startsWith('buy_')) return 'beli ' + id.slice(4);
+  return id;
+}
+
+function listPayload(title, description, rows) {
+  if (!rows.length) return null;
+  return {
+    title: 'WAYLANSTORE',
+    text: title,
+    footer: description || 'Pilih salah satu pilihan di bawah.',
+    buttonText: 'Buka Menu',
+    sections: [{ title: 'Pilihan tersedia', rows: rows.slice(0, 10) }],
+  };
+}
+
+function buildInteractiveReply(command, store) {
+  const parts = String(command || '').trim().toLowerCase().split(/\\s+/);
+  const cmd = parts[0];
+  if (['menu', 'halo', 'hai', 'hi', 'start', 'help', 'bantuan'].includes(cmd)) {
+    return listPayload('Selamat datang di WAYLANSTORE 👋\\nPilih layanan yang kamu butuhkan.', 'Menu cepat WAYLANSTORE', [
+      { title: '🛍️ Beli produk', rowId: 'menu_buy', description: 'Pilih kategori dan produk' },
+      { title: '💰 Lihat daftar harga', rowId: 'menu_prices', description: 'Cek harga produk' },
+      { title: '📦 Cek status pesanan', rowId: 'menu_status', description: 'Lihat perkembangan pesanan' },
+      { title: 'ℹ️ Bantuan', rowId: 'menu_help', description: 'Cara menggunakan bot' },
+    ]);
+  }
+  if ((cmd === 'harga' && !parts[1]) || (cmd === 'beli' && !parts[1])) {
+    const buying = cmd === 'beli';
+    const rows = MENU_CATEGORIES.map((id) => {
+      const cat = CATEGORIES.find((c) => c.id === id);
+      return cat && { title: cat.label, rowId: (buying ? 'buycat_' : 'price_') + id, description: buying ? 'Lihat produk untuk dibeli' : 'Lihat daftar harga' };
+    }).filter(Boolean);
+    return listPayload(buying ? 'Pilih kategori produk' : 'Pilih kategori harga', 'Kategori populer', rows);
+  }
+  if (cmd === 'beli-cat' && parts[1]) {
+    const products = store.data.products.filter((p) => p.active && p.category === parts[1]).slice(0, 10);
+    return listPayload('Pilih produk yang ingin dibeli', 'Setelah memilih, kirim ID/nomor tujuan', products.map((p) => ({
+      title: p.name.slice(0, 24), rowId: 'buy_' + p.sku, description: p.sku + ' • ' + rupiah(sellPrice(p, store.data.settings)),
+    })));
+  }
+  return null;
 }
 
 export function maskJid(jid) {
