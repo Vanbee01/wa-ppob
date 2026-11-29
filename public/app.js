@@ -53,7 +53,7 @@ const views = {
     const { orders } = await api('/transactions');
     return card('Transactions (all DEMO — none paid or fulfilled)', table(['ID', 'Time', 'Customer', 'Product', 'Target', 'Price', 'Status', 'Payment', 'Fulfillment', ''],
       orders.map((o) => [o.id, fmtTime(o.createdAt), o.customer, o.productName, o.target, rp(o.price), badge(o.status, 'warn'), o.payment, o.fulfillment,
-        o.status === 'DEMO_PENDING' ? h('button', { className: 'danger', onclick: async () => { await api(`/transactions/${o.id}/cancel`, 'POST'); render(); } }, 'Cancel') : ''])));
+        o.status === 'DEMO_PENDING' ? h('button', { className: 'danger', onclick: async () => { const reason = prompt('Alasan pembatalan untuk diberitahukan ke pelanggan:', 'ID/nomor tujuan perlu diperiksa'); if (reason === null) return; await api(`/transactions/${o.id}/cancel`, 'POST', { reason }); render(); } }, 'Cancel') : ''])));
   },
   async Customers() {
     const { customers } = await api('/customers');
