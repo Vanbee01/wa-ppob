@@ -18,6 +18,12 @@ export function handleMessage({ jid, name, text, store }) {
   if (hasWord(lower, 'menu') || ['halo', 'hai', 'hi', 'start', 'help', 'bantuan'].includes(cmd)) return menu(store, settings);
   if (['daftar', 'register'].includes(cmd)) return registerCustomer(cust, rest.join(' '), store);
   if (['profil', 'akun', 'me'].includes(cmd)) return profile(cust, store);
+  if (['saldo', 'balance'].includes(cmd)) return walletBalance(cust, store);
+  if (['deposit', 'isi-saldo'].includes(cmd)) return demoDeposit(cust, rest[0], store);
+  if (['transfer', 'kirim-saldo'].includes(cmd)) return demoTransfer(cust, rest[0], rest[1], store);
+  if (['referral', 'ref', 'kode-referral'].includes(cmd)) return referralInfo(cust, store);
+  if (['reseller', 'upgrade-reseller'].includes(cmd)) return requestLevel(cust, 'RESELLER', store);
+  if (['vip', 'upgrade-vip'].includes(cmd)) return requestLevel(cust, 'VIP', store);
   if (['riwayat', 'history', 'mutasi'].includes(cmd)) return history(jid, store);
   if (['kategori', 'category'].includes(cmd)) return categoryList(store);
   if (['listgame', 'games', 'daftargame'].includes(cmd)) return gameList(store);
@@ -77,13 +83,31 @@ const GAME_SHORTCUTS = {
   wuwa: ['wuthering', 'wuwa'],
 };
 
-function registerCustomer(cust, name, store) {
-  if (!name) return "Format: *daftar Nama Kamu*";
+function registerCustomer(cust, input, store) {
+  const parts = String(input || '').trim().split(/\s+/).filter(Boolean);
+  const referral = parts.length > 1 ? parts[parts.length - 1].toUpperCase() : '';
+  const name = parts.length > 1 ? parts.slice(0, -1).join(' ') : parts.join(' ');
+  if (!name) return "Format: *daftar Nama Kamu* atau *daftar Nama Kamu KODE_REFERRAL*";
+  if (cust.registered) return 'Akun kamu sudah terdaftar. Ketik *profil* untuk melihat akun.';
   cust.name = name.slice(0, 60);
   cust.registered = true;
-  cust.registeredAt = cust.registeredAt || new Date().toISOString();
+  cust.registeredAt = new Date().toISOString();
+  ensureWallet(cust, store);
+  let extra = '';
+  if (referral) {
+    const inviter = Object.values(store.data.customers).find((x) => x.jid !== cust.jid && x.referralCode === referral);
+    if (inviter && !cust.referredBy) {
+      ensureWallet(inviter, store);
+      cust.referredBy = inviter.referralCode;
+      inviter.demoBalance += 1000;
+      cust.demoBalance += 1000;
+      addWalletEntry(store, inviter, 'DEMO_REFERRAL_BONUS', 1000, 'Bonus referral demo');
+      addWalletEntry(store, cust, 'DEMO_REFERRAL_BONUS', 1000, 'Bonus daftar referral demo');
+      extra = '\\nBonus simulasi Rp1.000 untuk kamu dan pengundang.';
+    } else extra = '\\nKode referral tidak valid; pendaftaran tetap berhasil tanpa bonus.';
+  }
   store.save();
-  return `Pendaftaran WAYLANSTORE berhasil, *${cust.name}*!\nKetik *menu* untuk melihat layanan.`;
+  return `Pendaftaran DEMO berhasil, *${cust.name}*!\\nSaldo demo: ${rupiah(cust.demoBalance)} (tidak bernilai uang).${extra}\\nKetik *menu* untuk melihat layanan.`;
 }
 
 function profile(cust, store) {
@@ -93,6 +117,9 @@ function profile(cust, store) {
     '*PROFIL WAYLANSTORE*',
     `Nama: ${cust.name || 'Belum diatur'}`,
     `Status akun: ${cust.registered ? 'Terdaftar' : 'Belum mendaftar'}`,
+    `Saldo demo: ${rupiah(Number(cust.demoBalance) || 0)}`,
+    `Level demo: ${cust.demoLevel || 'REGULER'}`,
+    `Kode referral: ${cust.referralCode || createReferralCode(store)}`,
     `Pesan diterima: ${cust.messages}`,
     `Total pesanan: ${orders.length}`,
     `Pesanan sukses tercatat: ${success}`,
@@ -107,6 +134,73 @@ function history(jid, store) {
   return ['*10 RIWAYAT PESANAN TERAKHIR*', ...rows.map((o) =>
     `• *${o.id}* — ${o.productName}\n  ${o.target} | ${rupiah(o.price)}\n  Status: ${o.status} | ${o.createdAt}`
   )].join('\n\n');
+}
+
+function ensureWallet(cust, store) {
+  if (!Number.isFinite(Number(cust.demoBalance))) cust.demoBalance = 0;
+  if (!cust.referralCode) cust.referralCode = createReferralCode(store);
+  if (!cust.demoLevel) cust.demoLevel = 'REGULER';
+  store.save();
+}
+
+function createReferralCode(store) {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let code;
+  do { code = 'WS' + Array.from({ length: 6 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join(''); }
+  while (Object.values(store.data.customers).some((x) => x.referralCode === code));
+  return code;
+}
+
+function addWalletEntry(store, cust, type, amount, note) {
+  store.data.walletLedger ||= [];
+  store.data.walletLedger.push({ id: 'WL' + Date.now().toString(36).toUpperCase(), jid: cust.jid, type, amount, note, mode: 'DEMO', createdAt: new Date().toISOString() });
+  if (store.data.walletLedger.length > 5000) store.data.walletLedger.splice(0, store.data.walletLedger.length - 5000);
+  store.save();
+}
+
+function walletBalance(cust, store) {
+  ensureWallet(cust, store);
+  return `Saldo demo: *${rupiah(cust.demoBalance)}*\\nLevel: ${cust.demoLevel}\\nSaldo hanya simulasi, tidak bernilai uang dan tidak dapat ditarik.`;
+}
+
+function demoDeposit(cust, amountArg, store) {
+  const amount = Number(String(amountArg || '').replace(/[^0-9]/g, ''));
+  if (!Number.isSafeInteger(amount) || amount < 1000 || amount > 10000000) return 'Format: *deposit 50000* (Rp1.000–Rp10.000.000, simulasi).';
+  ensureWallet(cust, store);
+  cust.demoBalance += amount;
+  addWalletEntry(store, cust, 'DEMO_DEPOSIT', amount, 'Simulasi saldo; bukan pembayaran sungguhan');
+  store.log('wallet_demo', 'Demo wallet credited', { jid: cust.jid, amount });
+  return `DEPOSIT DEMO BERHASIL\\nSaldo simulasi bertambah ${rupiah(amount)}.\\nSaldo sekarang: *${rupiah(cust.demoBalance)}*.\\nTidak ada uang sungguhan diterima; saldo tidak dapat ditarik.`;
+}
+
+function demoTransfer(cust, codeArg, amountArg, store) {
+  const code = String(codeArg || '').toUpperCase();
+  const amount = Number(String(amountArg || '').replace(/[^0-9]/g, ''));
+  if (!code || !Number.isSafeInteger(amount) || amount < 1000) return 'Format: *transfer KODE_REFERRAL 10000* (minimal Rp1.000 saldo demo).';
+  ensureWallet(cust, store);
+  if (cust.demoBalance < amount) return 'Saldo demo tidak cukup. Ketik *deposit 50000* untuk simulasi.';
+  const receiver = Object.values(store.data.customers).find((x) => x.jid !== cust.jid && x.referralCode === code);
+  if (!receiver) return 'Kode penerima tidak ditemukan. Minta penerima mengirim *referral*.';
+  ensureWallet(receiver, store);
+  cust.demoBalance -= amount; receiver.demoBalance += amount;
+  addWalletEntry(store, cust, 'DEMO_TRANSFER_OUT', -amount, 'Transfer demo ke ' + code);
+  addWalletEntry(store, receiver, 'DEMO_TRANSFER_IN', amount, 'Transfer demo dari pelanggan');
+  store.log('wallet_demo', 'Demo wallet transfer', { amount });
+  return `Transfer DEMO berhasil: ${rupiah(amount)} ke ${receiver.name || 'pelanggan'}.\\nSaldo demo kamu: *${rupiah(cust.demoBalance)}*. Tidak ada uang sungguhan berpindah.`;
+}
+
+function referralInfo(cust, store) {
+  ensureWallet(cust, store);
+  const count = Object.values(store.data.customers).filter((x) => x.referredBy === cust.referralCode).length;
+  return `*REFERRAL DEMO*\\nKode kamu: *${cust.referralCode}*\\nTeman mendaftar dengan: *daftar Nama KODE*\\nReferral berhasil: ${count}\\nBonus simulasi Rp1.000 untuk masing-masing pihak. Saldo tidak bernilai uang.`;
+}
+
+function requestLevel(cust, level, store) {
+  ensureWallet(cust, store);
+  if (cust.demoLevel === level) return `Akun kamu sudah ${level} (DEMO).`;
+  cust.demoLevel = level; cust.levelUpdatedAt = new Date().toISOString();
+  store.log('level_demo', 'Demo customer level changed', { jid: cust.jid, level }); store.save();
+  return `Upgrade ${level} DEMO berhasil disimulasikan.\\nLevel akun: *${level}*.\\nBelum memberi harga khusus atau manfaat transaksi nyata.`;
 }
 
 function categoryList(store) {
