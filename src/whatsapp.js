@@ -195,18 +195,6 @@ function quickReplyPayload(text, footer, actions) {
 }
 const twentyFive = 25;
 
-function resolveMenuSelection(value) {
-  const id = String(value || '');
-  if (id === 'menu_prices') return 'harga';
-  if (id === 'menu_buy') return 'beli';
-  if (id === 'menu_status') return 'status';
-  if (id === 'menu_help') return 'bantuan';
-  if (id.startsWith('price_')) return 'harga ' + id.slice(6);
-  if (id.startsWith('buycat_')) return 'beli-cat ' + id.slice(7);
-  if (id.startsWith('buy_')) return 'beli ' + id.slice(4);
-  return id;
-}
-
 function buildInteractiveReply(command, store) {
   const parts = String(command || '').trim().toLowerCase().split(/\\s+/);
   const cmd = parts[0];
