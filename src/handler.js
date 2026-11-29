@@ -103,14 +103,15 @@ function registerCustomer(cust, input, store) {
       cust.demoBalance += 1000;
       addWalletEntry(store, inviter, 'DEMO_REFERRAL_BONUS', 1000, 'Bonus referral demo');
       addWalletEntry(store, cust, 'DEMO_REFERRAL_BONUS', 1000, 'Bonus daftar referral demo');
-      extra = '\\nBonus simulasi Rp1.000 untuk kamu dan pengundang.';
-    } else extra = '\\nKode referral tidak valid; pendaftaran tetap berhasil tanpa bonus.';
+      extra = '\nBonus simulasi Rp1.000 untuk kamu dan pengundang.';
+    } else extra = '\nKode referral tidak valid; pendaftaran tetap berhasil tanpa bonus.';
   }
   store.save();
-  return `Pendaftaran DEMO berhasil, *${cust.name}*!\\nSaldo demo: ${rupiah(cust.demoBalance)} (tidak bernilai uang).${extra}\\nKetik *menu* untuk melihat layanan.`;
+  return `Pendaftaran DEMO berhasil, *${cust.name}*!\nSaldo demo: ${rupiah(cust.demoBalance)} (tidak bernilai uang).${extra}\nKetik *menu* untuk melihat layanan.`;
 }
 
 function profile(cust, store) {
+  ensureWallet(cust, store);
   const orders = store.data.orders.filter((o) => o.jid === cust.jid);
   const success = orders.filter((o) => o.status === 'SUCCESS' || o.status === 'SUKSES').length;
   return [
@@ -130,10 +131,12 @@ function profile(cust, store) {
 
 function history(jid, store) {
   const rows = store.data.orders.filter((o) => o.jid === jid).slice(-10).reverse();
-  if (!rows.length) return 'Belum ada riwayat pesanan.';
-  return ['*10 RIWAYAT PESANAN TERAKHIR*', ...rows.map((o) =>
-    `• *${o.id}* — ${o.productName}\n  ${o.target} | ${rupiah(o.price)}\n  Status: ${o.status} | ${o.createdAt}`
-  )].join('\n\n');
+  const ledger = (store.data.walletLedger || []).filter((x) => x.jid === jid).slice(-10).reverse();
+  const out = ['*RIWAYAT WAYLANSTORE*'];
+  if (rows.length) out.push('*Pesanan*', ...rows.map((o) => `• *${o.id}* — ${o.productName} | ${rupiah(o.price)} | ${o.status}`));
+  if (ledger.length) out.push('*Mutasi saldo demo*', ...ledger.map((x) => `• ${x.type}: ${x.amount >= 0 ? '+' : ''}${rupiah(x.amount)} — ${x.note}`));
+  if (!rows.length && !ledger.length) return 'Belum ada riwayat pesanan atau mutasi saldo demo.';
+  return out.join('\n');
 }
 
 function ensureWallet(cust, store) {
@@ -160,7 +163,7 @@ function addWalletEntry(store, cust, type, amount, note) {
 
 function walletBalance(cust, store) {
   ensureWallet(cust, store);
-  return `Saldo demo: *${rupiah(cust.demoBalance)}*\\nLevel: ${cust.demoLevel}\\nSaldo hanya simulasi, tidak bernilai uang dan tidak dapat ditarik.`;
+  return `Saldo demo: *${rupiah(cust.demoBalance)}*\nLevel: ${cust.demoLevel}\nSaldo hanya simulasi, tidak bernilai uang dan tidak dapat ditarik.`;
 }
 
 function demoDeposit(cust, amountArg, store) {
@@ -170,7 +173,7 @@ function demoDeposit(cust, amountArg, store) {
   cust.demoBalance += amount;
   addWalletEntry(store, cust, 'DEMO_DEPOSIT', amount, 'Simulasi saldo; bukan pembayaran sungguhan');
   store.log('wallet_demo', 'Demo wallet credited', { jid: cust.jid, amount });
-  return `DEPOSIT DEMO BERHASIL\\nSaldo simulasi bertambah ${rupiah(amount)}.\\nSaldo sekarang: *${rupiah(cust.demoBalance)}*.\\nTidak ada uang sungguhan diterima; saldo tidak dapat ditarik.`;
+  return `DEPOSIT DEMO BERHASIL\nSaldo simulasi bertambah ${rupiah(amount)}.\nSaldo sekarang: *${rupiah(cust.demoBalance)}*.\nTidak ada uang sungguhan diterima; saldo tidak dapat ditarik.`;
 }
 
 function demoTransfer(cust, codeArg, amountArg, store) {
@@ -186,13 +189,13 @@ function demoTransfer(cust, codeArg, amountArg, store) {
   addWalletEntry(store, cust, 'DEMO_TRANSFER_OUT', -amount, 'Transfer demo ke ' + code);
   addWalletEntry(store, receiver, 'DEMO_TRANSFER_IN', amount, 'Transfer demo dari pelanggan');
   store.log('wallet_demo', 'Demo wallet transfer', { amount });
-  return `Transfer DEMO berhasil: ${rupiah(amount)} ke ${receiver.name || 'pelanggan'}.\\nSaldo demo kamu: *${rupiah(cust.demoBalance)}*. Tidak ada uang sungguhan berpindah.`;
+  return `Transfer DEMO berhasil: ${rupiah(amount)} ke ${receiver.name || 'pelanggan'}.\nSaldo demo kamu: *${rupiah(cust.demoBalance)}*. Tidak ada uang sungguhan berpindah.`;
 }
 
 function referralInfo(cust, store) {
   ensureWallet(cust, store);
   const count = Object.values(store.data.customers).filter((x) => x.referredBy === cust.referralCode).length;
-  return `*REFERRAL DEMO*\\nKode kamu: *${cust.referralCode}*\\nTeman mendaftar dengan: *daftar Nama KODE*\\nReferral berhasil: ${count}\\nBonus simulasi Rp1.000 untuk masing-masing pihak. Saldo tidak bernilai uang.`;
+  return `*REFERRAL DEMO*\nKode kamu: *${cust.referralCode}*\nTeman mendaftar dengan: *daftar Nama KODE*\nReferral berhasil: ${count}\nBonus simulasi Rp1.000 untuk masing-masing pihak. Saldo tidak bernilai uang.`;
 }
 
 function requestLevel(cust, level, store) {
@@ -200,7 +203,7 @@ function requestLevel(cust, level, store) {
   if (cust.demoLevel === level) return `Akun kamu sudah ${level} (DEMO).`;
   cust.demoLevel = level; cust.levelUpdatedAt = new Date().toISOString();
   store.log('level_demo', 'Demo customer level changed', { jid: cust.jid, level }); store.save();
-  return `Upgrade ${level} DEMO berhasil disimulasikan.\\nLevel akun: *${level}*.\\nBelum memberi harga khusus atau manfaat transaksi nyata.`;
+  return `Upgrade ${level} DEMO berhasil disimulasikan.\nLevel akun: *${level}*.\nBelum memberi harga khusus atau manfaat transaksi nyata.`;
 }
 
 function categoryList(store) {
@@ -244,6 +247,12 @@ function menu(store, settings) {
     '• *harga pulsa* — per kategori (pulsa, data, pln, ewallet, game)',
     '• *beli <KODE> <nomor tujuan>* — contoh: beli PLS10 08123456789',
     '• *status <ID pesanan>*',
+    '• *daftar Nama* — daftar pelanggan demo',
+    '• *saldo* / *deposit 50000* — dompet demo',
+    '• *transfer KODE_REFERRAL 10000* — transfer saldo demo',
+    '• *referral* — kode referral demo',
+    '• *reseller* / *vip* — simulasi upgrade level',
+    '• *profil* / *riwayat*',
     '',
     DEMO_NOTE,
   ].join('\n');
