@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import QRCode from 'qrcode';
 import { handleMessage } from './handler.js';
-import { sendInteractiveMessage } from 'zqbaileys_helper';
+import { sendInteractiveMessage } from 'baileys_helper';
 import { CATEGORIES, sellPrice, rupiah } from './catalog.js';
 
 // Inbound-only WhatsApp client (Baileys, UNOFFICIAL). There is deliberately no
