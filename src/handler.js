@@ -53,7 +53,10 @@ function findMentionedCategory(text) {
     'paket data': 'data', 'internet': 'data', 'kuota': 'data',
     'token listrik': 'pln', 'listrik': 'pln',
     'dompet digital': 'ewallet', 'e wallet': 'ewallet', 'wallet': 'ewallet',
-    'top up game': 'game', 'games': 'game',
+    'top up game': 'game', 'games': 'game', 'mobile legends': 'game',
+    'free fire': 'game', 'pubg mobile': 'game', 'pubg': 'game',
+    'genshin impact': 'game', 'roblox': 'game', 'valorant': 'game',
+    'call of duty': 'game', 'honor of kings': 'game', 'arena of valor': 'game',
     'play station': 'playstation', 'google play': 'googleplay',
   };
   for (const [alias, id] of Object.entries(aliases)) {
