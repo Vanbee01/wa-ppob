@@ -15,14 +15,20 @@ export function handleMessage({ jid, name, text, store }) {
   const lower = t.toLowerCase();
   const [cmd, ...rest] = lower.split(' ');
 
-  // "menu" anywhere in the message always opens the main menu.
   if (hasWord(lower, 'menu') || ['halo', 'hai', 'hi', 'start', 'help', 'bantuan'].includes(cmd)) return menu(store, settings);
-  if (['harga', 'list', 'produk'].includes(cmd)) return priceList(store, settings, rest.join(' '));
-  if (cmd === 'beli-cat') return productList(store, settings, rest[0]);
+  if (['daftar', 'register'].includes(cmd)) return registerCustomer(cust, rest.join(' '), store);
+  if (['profil', 'akun', 'me'].includes(cmd)) return profile(cust, store);
+  if (['riwayat', 'history', 'mutasi'].includes(cmd)) return history(jid, store);
+  if (['kategori', 'category'].includes(cmd)) return categoryList(store);
+  if (['listgame', 'games', 'daftargame'].includes(cmd)) return gameList(store);
+  if (['cs', 'bantuanadmin', 'owner'].includes(cmd)) return 'Untuk bantuan WAYLANSTORE, silakan balas pesan ini dan admin akan menindaklanjuti jika tersedia.';
+  if (['harga', 'list', 'produk', 'cari'].includes(cmd)) return priceList(store, settings, rest.join(' '));
+  if (cmd === 'beli-cat') return productList(store, settings, rest.join(' '));
   if (cmd === 'beli' || cmd === 'order') return order(store, settings, cust, t.split(' ').slice(1));
   if (cmd === 'status' || cmd === 'cek') return status(store, jid, rest[0]);
 
-  // A category word/label anywhere in a natural sentence opens that category's price list.
+  const gameAlias = GAME_SHORTCUTS[cmd];
+  if (gameAlias) return gameCommand(store, settings, cust, gameAlias, rest);
   const mentionedCategory = findMentionedCategory(lower);
   if (mentionedCategory) return priceList(store, settings, mentionedCategory.id);
 
@@ -55,6 +61,77 @@ function findMentionedCategory(text) {
     if ((' ' + normalized + ' ').includes(' ' + phrase + ' ')) return CATEGORIES.find((x) => x.id === id);
   }
   return null;
+}
+
+const GAME_SHORTCUTS = {
+  ml: ['mobile legends', 'ml'], mobilelegends: ['mobile legends', 'ml'],
+  ff: ['free fire', 'ff'], freefire: ['free fire', 'ff'],
+  pubg: ['pubg', 'pubg'], genshin: ['genshin', 'genshin'],
+  roblox: ['roblox', 'roblox'], valo: ['valorant', 'valorant'],
+  cod: ['call of duty', 'cod'], hok: ['honor of kings', 'hok'],
+  aov: ['arena of valor', 'aov'], steam: ['steam', 'steam'],
+  gplay: ['google play', 'googleplay'], zzz: ['zenless', 'zzz'],
+  wuwa: ['wuthering', 'wuwa'],
+};
+
+function registerCustomer(cust, name, store) {
+  if (!name) return "Format: *daftar Nama Kamu*";
+  cust.name = name.slice(0, 60);
+  cust.registered = true;
+  cust.registeredAt = cust.registeredAt || new Date().toISOString();
+  store.save();
+  return `Pendaftaran WAYLANSTORE berhasil, *${cust.name}*!\\nKetik *menu* untuk melihat layanan.`;
+}
+
+function profile(cust, store) {
+  const orders = store.data.orders.filter((o) => o.jid === cust.jid);
+  const success = orders.filter((o) => o.status === 'SUCCESS' || o.status === 'SUKSES').length;
+  return [
+    '*PROFIL WAYLANSTORE*',
+    `Nama: ${cust.name || 'Belum diatur'}`,
+    `Status akun: ${cust.registered ? 'Terdaftar' : 'Belum mendaftar'}`,
+    `Pesan diterima: ${cust.messages}`,
+    `Total pesanan: ${orders.length}`,
+    `Pesanan sukses tercatat: ${success}`,
+    '',
+    cust.registered ? 'Ketik *riwayat* untuk melihat pesanan.' : 'Ketik *daftar Nama Kamu* untuk mendaftar.',
+  ].join('\\n');
+}
+
+function history(jid, store) {
+  const rows = store.data.orders.filter((o) => o.jid === jid).slice(-10).reverse();
+  if (!rows.length) return 'Belum ada riwayat pesanan.';
+  return ['*10 RIWAYAT PESANAN TERAKHIR*', ...rows.map((o) =>
+    `• *${o.id}* — ${o.productName}\\n  ${o.target} | ${rupiah(o.price)}\\n  Status: ${o.status} | ${o.createdAt}`
+  )].join('\\n\\n');
+}
+
+function categoryList(store) {
+  return ['*KATEGORI WAYLANSTORE*', ...CATEGORIES.filter((c) => c.enabled).map((c) => {
+    const n = store.data.products.filter((p) => p.active && p.category === c.id).length;
+    return `• ${c.label} (${n} produk) — ketik: ${c.id}`;
+  }), '', 'Ketik *harga nama kategori* untuk melihat produk.'].join('\\n');
+}
+
+function gameList(store) {
+  const names = [...new Set(store.data.products.filter((p) => p.active && ['game','steam','playstation','xbox','nintendo','googleplay','razer'].includes(p.category)).map((p) => p.name))];
+  return ['*TOP UP GAME & VOUCHER GAME*', ...names.slice(0, 60).map((n) => '• ' + n), '', 'Shortcut: *ml, ff, pubg, genshin, roblox, valo, cod, hok, aov*.', 'Ketik shortcut untuk melihat harga.'].join('\\n');
+}
+
+function gameCommand(store, settings, cust, spec, args) {
+  const [needle, category] = spec;
+  const items = store.data.products.filter((p) => p.active && ['game','steam','playstation','xbox','nintendo','googleplay','razer'].includes(p.category)
+    && (p.name + ' ' + p.sku + ' ' + p.category).toLowerCase().includes(needle));
+  if (!args.length) return renderProducts(items, settings, `TOP UP ${needle.toUpperCase()}`);
+  const sku = args[0].toUpperCase();
+  const p = items.find((x) => x.sku.toUpperCase() === sku);
+  if (!p) return renderProducts(items, settings, `TOP UP ${needle.toUpperCase()}`);
+  return order(store, settings, cust, [sku, ...args.slice(1)]);
+}
+
+function renderProducts(items, settings, title) {
+  if (!items.length) return `Belum ada produk ${title}. Katalog PunyaKios belum terhubung; produk contoh tidak menjamin ketersediaan.`;
+  return [`*${title}*`, ...items.slice(0, 35).map((p) => `• *${p.sku}* — ${p.name}: ${rupiah(sellPrice(p, settings))}`), '', '_Harga contoh/DEMO. Produk dan harga resmi menunggu katalog PunyaKios._'].join('\\n');
 }
 
 function menu(store, settings) {
