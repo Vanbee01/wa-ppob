@@ -27,7 +27,8 @@ const card = (title, ...kids) => h('div', { className: 'card' }, h('h3', {}, tit
 function showLogin() { $('#app').hidden = true; $('#login').hidden = false; clearInterval(timer); }
 function showApp() {
   $('#login').hidden = true; $('#app').hidden = false;
-  $('#nav').replaceChildren(...TABS.map((t) => h('button', { className: t === tab ? 'on' : '', onclick: () => { tab = t; showApp(); } }, t)));
+  $('#nav').replaceChildren(...TABS.map((t) => h('button', { className: t === tab ? 'on' : '', onclick: () => { tab = t; showApp(); } }, h('span',{className:'nav-icon'},({Overview:'◫',Transactions:'↗',Customers:'♙',Products:'▦',Integrations:'⌘',Settings:'⚙',Activity:'◷'})[t]), h('span',{},t), t==='Overview'?badge('LIVE','ok'):'')));
+  $('#pageTitle').textContent = tab === 'Overview' ? 'Dashboard overview' : tab;
   render(); clearInterval(timer); timer = setInterval(() => { if (tab === 'Overview' || tab === 'Integrations' || tab === 'Activity') render(); }, 5000);
 }
 async function render() {
@@ -44,10 +45,20 @@ const views = {
   async Overview() {
     const o = await api('/overview');
     const stat = (l, v) => h('div', { className: 'card stat' }, h('b', {}, v), l);
-    return h('div', {},
-      h('div', { className: 'grid' }, stat('Orders (demo)', o.totals.orders), stat('Last 24h', o.totals.last24h), stat('Pending demo', o.pendingDemo), stat('Customers', o.totals.customers), stat('Active products', o.totals.activeProducts), stat('Real revenue', rp(o.realRevenue))),
-      card('WhatsApp', waBadge(o.whatsapp), ' ', h('span', { className: 'muted' }, `last inbound ${fmtTime(o.whatsapp.lastInboundAt)} · last reply ${fmtTime(o.whatsapp.lastOutboundAt)}`)),
-      card('Recent orders', table(['ID', 'Product', 'Status'], o.recent.map((r) => [r.id, r.productName, r.status]))));
+    const metrics=[['Total orders',o.totals.orders,'↗','All time'],['Orders today',o.totals.last24h,'◷','Last 24 hours'],['Customers',o.totals.customers,'♙','Registered users'],['Active products',o.totals.activeProducts,'▦','Available catalog']];
+    const bars=Array.from({length:7},(_,i)=>{const n=o.recent.filter(x=>new Date(x.createdAt||Date.now()).getDay()===i).length;return h('div',{className:'chart-col'},h('div',{className:'chart-bar',style:`height:${Math.max(8,n*22+8)}px`}),h('small',{},['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][i]));});
+    return h('div',{className:'dashboard-grid'},
+      h('div',{className:'dashboard-primary'},
+        h('div',{className:'welcome-row'},h('div',{},h('h2',{},'Welcome back 👋'),h('p',{className:'muted'},'Here is what is happening with your store today.')),badge('DEMO DATA','warn')),
+        h('div',{className:'metric-grid'},metrics.map(([label,value,ico,sub])=>h('div',{className:'metric-card'},h('div',{className:'metric-top'},h('span',{},label),h('span',{className:'metric-icon'},ico)),h('strong',{},value),h('small',{},sub)))),
+        h('div',{className:'panel chart-panel'},h('div',{className:'panel-heading'},h('div',{},h('h3',{},'Order activity'),h('p',{className:'muted'},'Recent order distribution · demo data')),badge('LAST 7 DAYS')),h('div',{className:'chart-area'},bars),h('div',{className:'chart-foot'},h('span',{},'Orders recorded'),h('b',{},o.totals.orders+' total'))),
+        h('div',{className:'panel'},h('div',{className:'panel-heading'},h('h3',{},'Recent transactions'),h('button',{className:'text-btn',onclick:()=>{tab='Transactions';showApp();}},'View all →')),table(['ORDER ID','PRODUCT','STATUS'],o.recent.map(r=>[r.id,r.productName,badge(r.status,'warn')])))),
+      h('aside',{className:'dashboard-rail'},
+        h('div',{className:'balance-card'},h('div',{className:'balance-head'},h('span',{},'STORE REVENUE'),badge('DEMO','warn')),h('p',{},'Real revenue'),h('strong',{},rp(o.realRevenue)),h('small',{},'No payment gateway connected')),
+        h('div',{className:'panel quick-panel'},h('h3',{},'Quick overview'),h('div',{className:'quick-line'},h('span',{},'Pending orders'),h('b',{},o.pendingDemo)),h('div',{className:'quick-line'},h('span',{},'Active products'),h('b',{},o.totals.activeProducts)),h('div',{className:'quick-line'},h('span',{},'Customers'),h('b',{},o.totals.customers))),
+        h('div',{className:'panel status-panel'},h('div',{className:'panel-heading'},h('h3',{},'WhatsApp status'),waBadge(o.whatsapp)),h('p',{className:'muted'},'Last inbound'),h('b',{},fmtTime(o.whatsapp.lastInboundAt)),h('p',{className:'muted'},'Last reply'),h('b',{},fmtTime(o.whatsapp.lastOutboundAt)),h('p',{className:'muted'},'Verification only occurs after a real inbound message receives a reply.')),
+        h('div',{className:'panel shortcut-panel'},h('h3',{},'Quick actions'),...['Transactions','Customers','Products','Integrations'].map(t=>h('button',{className:'shortcut',onclick:()=>{tab=t;showApp();}},t+'  →'))))
+    );
   },
   async Transactions() {
     const { orders } = await api('/transactions');
@@ -108,7 +119,7 @@ $('#loginForm').addEventListener('submit', async (e) => {
   if (!r.ok) { $('#loginErr').textContent = j.error; return; }
   csrf = j.csrf; e.target.reset(); $('#loginErr').textContent = ''; showApp();
 });
-$('#logout').addEventListener('click', async () => { await fetch('/api/logout', { method: 'POST' }); showLogin(); });
+const doLogout=async()=>{await fetch('/api/logout',{method:'POST'});showLogin();}; $('#logout').addEventListener('click',doLogout); $('#logoutTop').addEventListener('click',doLogout);
 (async () => {
   const s = await (await fetch('/api/session')).json();
   if (s.authenticated) { csrf = s.csrf; showApp(); } else { showLogin(); if (s.adminEnabled === false) $('#loginErr').textContent = 'Admin login disabled: ADMIN_PASSWORD is not set on the server.'; }
